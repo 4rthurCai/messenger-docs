@@ -29,6 +29,10 @@ However, a layer must be attached to a scene.
 To run multiple scenes simultaneously, users could use the [VSR](../advanced/vsr) technique to emulate a scene.
 :::
 
+## Runtime Architecture
+
+For a box-by-box walkthrough of every labelled node in the diagram above — the input pipeline, update dispatch, output pipeline, global component zone, and core data — see the dedicated [Runtime Architecture](./architecture.md) page. It documents what each subsystem does, links to every relevant API, and shows how `WorldEvent`, `UserEvent`, `SceneOutputMsg`, `Renderable`, `Side Effects`, and `Core Data` flow through the core.
+
 ## General Model
 
 There are many similarities among scenes, layers, and components. Messenger abstracts those objects into one concept called the _general model_. Scenes are not general models as they are special, but they are similar to general models.
@@ -133,3 +137,144 @@ A, B are two layers (or components) which are in the same scene (or layer) C. Th
 Now at some time B sends $2$ to A, what will C finally receive?
 
 Answer: 2, 5, 3, 8, 0, 9.
+
+## Environment API (`Messenger.Base`)
+
+### `removeCommonData`
+
+```elm
+removeCommonData : Env cdata userdata -> Env () userdata
+```
+
+Strip the `commonData` out of an environment, returning an `Env () userdata`.
+
+**When to use:** When working with *portable components* or *scenes* (both of which always have `commonData = ()`), you need to drop the layer/scene common data before passing the env. Messenger's prepared update functions call this for you; you mainly need it when wiring portable components manually.
+
+### `addCommonData`
+
+```elm
+addCommonData : cdata -> Env () userdata -> Env cdata userdata
+```
+
+Inverse of `removeCommonData`. Attach a piece of common data to an `Env () userdata` to get `Env cdata userdata`.
+
+**Usage example in a layered scene init:**
+
+```elm
+init env msg =
+    let
+        cd = commonDataInit env msg
+        envcd = addCommonData cd env    -- now Env SceneCommonData UserData
+    in
+    { renderSettings = []
+    , commonData = cd
+    , layers = [ Layer1.layer NullLayerMsg envcd, ... ]
+    }
+```
+
+### `userGlobalDataToGlobalData`
+
+```elm
+userGlobalDataToGlobalData : UserViewGlobalData userdata -> GlobalData userdata
+```
+
+Inflate a `UserViewGlobalData` (the subset without internals) into a full `GlobalData`. Empty/default values are filled in for `internalData`, `pressedKeys`, `mousePos`, etc.
+
+**When to use:** Inside the `globalDataCodec.decode` function in `MainConfig.elm` — you build a `UserViewGlobalData` from a stored string, then (in some templates) wrap it up for use.
+
+### `globalDataToUserGlobalData`
+
+```elm
+globalDataToUserGlobalData : GlobalData userdata -> UserViewGlobalData userdata
+```
+
+Inverse — project a full `GlobalData` down to the user-visible subset. Used when saving to local storage (internal state like `sprites` and `audioRepo` is not serializable).
+
+### `emptyInternalData`
+
+```elm
+emptyInternalData : InternalData
+```
+
+A zeroed-out `InternalData` (empty sprite dict, zero viewport, empty audio repo). Rarely needed directly; used inside `userGlobalDataToGlobalData`.
+
+## General Model API (`Messenger.GeneralModel`)
+
+### `abstract`
+
+```elm
+abstract : ConcreteGeneralModel data env event tar msg ren bdata sommsg
+        -> msg -> env
+        -> AbstractGeneralModel env event tar msg ren bdata sommsg
+```
+
+Convert a user-defined concrete model into an abstract model by calling its `init` with the given message and env, then sealing all its callbacks in a closure over the initial data.
+
+**When to use:** The CLI template calls this for you via `genComponent`, `genLayer`, `genGlobalComponent`, and `genRawScene`/`genLayeredScene` (which use `abstract` internally). You only call it directly if you're implementing a new kind of general model from scratch.
+
+### `unroll`
+
+```elm
+unroll : AbstractGeneralModel env event tar msg ren bdata sommsg
+      -> UnrolledAbstractGeneralModel env event tar msg ren bdata sommsg
+```
+
+Peel one step off a `Roll`-ed abstract model so you can read its `baseData`, call its `view`, or inspect its `matcher`.
+
+**When to use:** Mostly for reading `baseData` of a component from the enclosing layer (e.g., "what is the position of this enemy?"). See [Parent Interfaces](../component/user.md#parent-interfaces):
+
+```elm
+(unroll comp).baseData.position
+```
+
+:::warning
+You can `unroll` to read, but you cannot reliably rebuild a new `Roll` with modified `baseData` and expect state to persist — changes are captured in closures at `abstract` time. Send a message to the component instead.
+:::
+
+### `viewModelList`
+
+```elm
+viewModelList : Env common userdata
+             -> List (AbstractGeneralModel (Env common userdata) UserEvent tar msg Renderable bdata sommsg)
+             -> List Renderable
+```
+
+Call `view` on every abstract model in the list and return the list of renderables (preserving order). Used internally by `viewLayeredScene`.
+
+:::note
+Components use `(Renderable, Int)` (pairing with z-index), so they go through `genComponentsRenderList` / `viewComponentsRenderList` instead.
+:::
+
+### `filterSOM`
+
+```elm
+filterSOM : List (MsgBase othermsg sommsg) -> List sommsg
+```
+
+Take a mixed list of bubbled `MsgBase` values and return just the `SOMMsg` payloads, discarding any `OtherMsg`. Used internally when a scene forwards its layers' SOM messages to the core.
+
+### `updateResultRemap`
+
+```elm
+updateResultRemap
+    : ( ( List (Msg tar msg sommsg), ( env, Bool ) )
+      -> ( List (Msg tar msg sommsg), ( env, Bool ) )
+      )
+    -> AbstractGeneralModel env event tar msg ren bdata sommsg
+    -> AbstractGeneralModel env event tar msg ren bdata sommsg
+```
+
+Wrap an abstract model's `update` function so every call returns a post-processed `(messages, (env, block))`. Used by advanced global components (like the Transition GC) to filter outgoing SOMs from a scene.
+
+### `updaterecResultRemap`
+
+```elm
+updaterecResultRemap
+    : ( ( List (Msg tar msg sommsg), env )
+      -> ( List (Msg tar msg sommsg), env )
+      )
+    -> AbstractGeneralModel env event tar msg ren bdata sommsg
+    -> AbstractGeneralModel env event tar msg ren bdata sommsg
+```
+
+Same idea, but for `updaterec` (which doesn't have a block indicator).
