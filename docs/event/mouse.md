@@ -10,38 +10,81 @@ sidebar_position: 3
 
 Triggered when a mouse button is pressed.
 
+**Parameters:**
+
+- `Int` — `button`: which mouse button. Constants in `Messenger.Misc.KeyCode`:
+  - `mouseLeftButton` = `0`
+  - `mouseMidButton` = `1`
+  - `mouseRightButton` = `2`
+  - Additional values (4, 5 = back/forward buttons) follow the [MDN `MouseEvent.button`](https://developer.mozilla.org/en-US/docs/Web/API/MouseEvent/button) spec.
+- `( Float, Float )` — `position`: the mouse position at the moment of press, in **virtual canvas coordinates**. Messenger has already converted from raw screen pixels for you.
+
+**Example:**
+
+```elm
+update env evt data =
+    case evt of
+        MouseDown 0 ( x, y ) ->
+            if judgeMouseRect ( x, y ) ( 100, 100 ) ( 200, 50 ) then
+                -- left-click landed inside the button
+                ( { data | clicked = True }, [], ( env, True ) )
+
+            else
+                ( data, [], ( env, False ) )
+
+        _ ->
+            ( data, [], ( env, False ) )
+```
+
 ## `MouseUp`
 
 **Definition:** `MouseUp Int ( Float, Float )`
 
-Triggered when a mouse button is released.
+Triggered when a mouse button is released. Same parameters as `MouseDown`.
 
-The parameters of `MouseDown` and `MouseUp` represent `button` and `position`. 
+**Semantics:**
 
-- `button` indicates which mouse button was pressed. For example, 0 represents the left mouse button, and 2 represents the right mouse button. More values can be found in [MDN](https://developer.mozilla.org/en-US/docs/Web/API/MouseEvent/button).
-
-- `position` represents the virtual coordinate of the mouse.
+- Fires even if the mouse cursor has moved outside the canvas between `MouseDown` and `MouseUp`.
+- Use `MouseUp` (not `MouseDown`) for "button clicked" UI behavior — this matches standard desktop UX where cancelling a click is done by dragging off the button before release.
 
 :::tip
-Current position of the mouse could also be got from `globalData.mousePos`.
+Current position of the mouse could also be got from `globalData.mousePos`, which is updated continuously on every mouse-move (no explicit event needed).
 :::
 
 ## `MouseWheel`
 
 **Definition:** `MouseWheel Int`
 
-The parameter represents the vertical scroll amount `delta`, which corresponds to the [`deltaY`](https://developer.mozilla.org/en-US/docs/Web/API/WheelEvent/deltaY) property in [WheelEvent](https://developer.mozilla.org/en-US/docs/Web/API/WheelEvent).
+Triggered by mouse wheel or touchpad scroll.
+
+**Parameters:**
+
+- `Int` — `delta`: vertical scroll amount. Corresponds to the [`deltaY`](https://developer.mozilla.org/en-US/docs/Web/API/WheelEvent/deltaY) of the underlying [WheelEvent](https://developer.mozilla.org/en-US/docs/Web/API/WheelEvent). Positive = scrolling **down**; negative = scrolling **up**.
+
+**Example — zoom the camera with the wheel:**
+
+```elm
+MouseWheel d ->
+    let
+        currentZoom = env.globalData.camera.zoom
+        newZoom = clamp 0.1 5 (currentZoom * (1 - toFloat d * 0.001))
+        newGD = setCameraScale newZoom env.globalData
+    in
+    ( data, [], ( { env | globalData = newGD }, False ) )
+```
 
 :::note
-Users can use `judgeMouseRect` in `Messenger.Coordinate.Coordinates` to check whether the mouse is in a rectangle.
+Hit-testing helpers in `Messenger.Coordinate.Coordinates`:
 
-The mouse coordinate is not transformed through the camera, so it is using the default UI camera starting from (0, 0) to (virtWidth, virtHeight).
+- `judgeMouseRect pos rectPos rectSize` — check whether the mouse is in an axis-aligned rectangle.
+- `judgeMouseCircle pos center radius` — check whether the mouse is in a circle.
+- `judgeMouseRectWithCamera internalData camera pos rectPos rectSize` — same as `judgeMouseRect`, but the rectangle is defined in a non-UI camera's space (for hit-testing world-space objects).
 
-To judge whether the mouse position is in a rectangle defined in a non-UI camera, users could use `judgeMouseRectWithCamera` to check.
+The mouse coordinate from `globalData.mousePos` and mouse events is in the **default UI camera** (from `(0, 0)` to `(virtWidth, virtHeight)`). Use `judgeMouseRectWithCamera` when testing against geometry drawn with a custom camera (e.g., a scrolling world).
 
-To judge whether mouse is within a circle, use `judgeMouseCircle`. Users could also write there own `judge` functions.
+You can always write your own `judge` function for non-rectangular shapes.
 :::
 
 :::note
-Users can use `globalData.pressedMouseButtons` to get the current pressed mouses.
+Users can use `globalData.pressedMouseButtons : Set Int` to check which mouse buttons are currently pressed, similar to `pressedKeys`.
 :::

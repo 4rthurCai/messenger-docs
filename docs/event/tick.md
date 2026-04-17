@@ -8,9 +8,27 @@ sidebar_position: 4
 
 **Definition:** `Tick Float`
 
-Triggered repeatedly every `timeInterval` (defined in user configuration file). 
+Triggered repeatedly every `timeInterval` (defined in user configuration file).
 
-The parameter represents the time elapsed `delta`, since last `Tick` in milliseconds. Messenger use [`performance.now()`](https://developer.mozilla.org/en-US/docs/Web/API/Performance/now)(if available) to deal with times, so the value is with up to microsecond precision. 
+**Parameters:**
+
+- `Float` — `delta`: the time elapsed since the last `Tick`, in **milliseconds**. Messenger uses [`performance.now()`](https://developer.mozilla.org/en-US/docs/Web/API/Performance/now) (when available) so the value has up to microsecond precision.
+
+**Usage example — time-based movement:**
+
+```elm
+update env evt data =
+    case evt of
+        Tick delta ->
+            let
+                -- speed is 200 virtual units/second
+                newX = data.x + data.vx * delta / 1000
+            in
+            ( { data | x = newX }, [], ( env, False ) )
+
+        _ ->
+            ( data, [], ( env, False ) )
+```
 
 The `timeInterval` has type `REGL.TimeInterval`, which is defined as:
 
@@ -29,7 +47,15 @@ type TimeInterval
 :::
 
 :::note
-Users can use `globalData.currentTimeStamp` to get the current timestamp.
+Useful timers in `globalData`:
+
+- `currentTimeStamp` — current timestamp in ms (from `performance.now()`'s epoch, **not** wall-clock time)
+- `globalStartTime` — ms since the game booted
+- `globalStartFrame` — tick count since the game booted
+- `sceneStartTime` — ms since the current scene started
+- `sceneStartFrame` — tick count since the current scene started
+
+`sceneStart*` are reset by `SOMChangeScene`; `globalStart*` are not.
 :::
 
 ## Update and Render Model
