@@ -8,6 +8,10 @@ sidebar_position: 6
 This feature is highly experimental. To use portable components, you need to add `messenger-extra` to your dependencies.
 :::
 
+:::tip Architecture
+Portable Components live in the **User Code zone** of the [Runtime Architecture diagram](../intro/architecture.md#1-user-code-zone). They are user components with restricted inputs (no `cdata`, no `bdata`) and explicit codecs, which makes them reusable across scenes and publishable as libraries.
+:::
+
 In brief, portable components are sets of interfaces that can be transformed automatically into user components. Portable components aim to provide more flexibilities on components.
 
 The characteristics of portable components include:
@@ -165,6 +169,111 @@ init env initMsg =
 
 Now the requirement is simply implemented since every specific button message `Other OtherC Pressed` will be decoded as `Other ( "Rect", RectMsg yellow )`.
 
-Find the detailed example [here](https://github.com/linsyking/messenger-examples/tree/main/portable-components).
+Find the detailed example [here](https://github.com/elm-messenger/messenger-examples/tree/main/deprecated/portable-components).
+
+## Portable Component API Reference
+
+### `ConcretePortableComponent`
+
+```elm
+type alias ConcretePortableComponent data userdata tar msg scenemsg =
+    { init : PortableComponentInit userdata msg data
+    , update : PortableComponentUpdate data userdata tar msg scenemsg
+    , updaterec : PortableComponentUpdateRec data userdata tar msg scenemsg
+    , view : PortableComponentView userdata data
+    , matcher : Matcher data tar
+    }
+```
+
+The concrete record you fill in for a portable component. Note two differences from `ConcreteUserComponent`:
+
+1. There is no `bdata` (base data) — portable components are completely self-contained per instance.
+2. The environment type is always `Env () userdata` — portable components cannot read scene common data.
+3. `view` returns just `Renderable`, not `(Renderable, Int)` — z-index is supplied at translation time.
+
+### `translatePortableComponent`
+
+```elm
+translatePortableComponent
+    : ConcretePortableComponent data userdata tar msg scenemsg
+    -> PortableTarCodec tar gtar
+    -> PortableMsgCodec msg gmsg
+    -> bdata              -- empty base data to inject
+    -> Int                -- z-index
+    -> ConcreteUserComponent data cdata userdata gtar gmsg bdata scenemsg
+```
+
+Convert a portable component into a user component by providing:
+
+1. **Target codec**: bidirectional converter between the portable target type `tar` and your scene's general target type `gtar`.
+2. **Message codec**: similar converter for messages.
+3. **Empty `bdata`**: any value of your scene's base data type, used when initializing the component. Since portable components don't touch `bdata`, the value is just a placeholder.
+4. **Z-index**: integer layer order; used whenever the portable view is wrapped.
+
+### `genPortableComponent`
+
+```elm
+genPortableComponent
+    : ConcretePortableComponent data userdata tar msg scenemsg
+    -> PortableTarCodec tar gtar
+    -> PortableMsgCodec msg gmsg
+    -> bdata
+    -> Int
+    -> PortableComponentStorage cdata userdata gtar gmsg bdata scenemsg
+```
+
+Convenience wrapper around `translatePortableComponent` + `abstract` — returns a `PortableComponentStorage` (a `msg -> Env cdata userdata -> AbstractComponent ...`) ready to call with an init message and env, just like a regular `genComponent`.
+
+### `PortableMsgCodec` and `PortableTarCodec`
+
+```elm
+type alias PortableMsgCodec specificmsg generalmsg =
+    { encode : generalmsg -> specificmsg
+    , decode : specificmsg -> generalmsg
+    }
+
+type alias PortableTarCodec specifictar generaltar =
+    { encode : generaltar -> specifictar
+    , decode : specifictar -> generaltar
+    }
+```
+
+- **`encode`** goes from the outer general type → the portable component's own type. Called when messages flow **into** the portable component (messages from siblings, init).
+- **`decode`** goes from the portable type → the outer general type. Called when the portable component emits messages **out** to its sibling components or parent layer.
+
+Because a portable component may have no direct mapping for every outer message (e.g., messages for other component types), you typically return a "null" specific message when encoding unrelated values, and a null general message when decoding.
+
+## Init-Update Component (`Messenger.Component.InitUpdateComponent`)
+
+:::warning
+This is an experimental feature of `messenger-extra` for components that need a one-shot "first update" after initialization.
+:::
+
+A regular component's `init` builds its data from the init message and environment, but cannot inspect the environment's `event` or peers. Sometimes you want the very first `update` call to run different logic — for example, to register with a scene manager after peers exist. The IU Component provides a separate `initUpdate` function for this.
+
+### `ConcreteIUComponent`
+
+```elm
+type alias ConcreteIUComponent cdata data userdata tar msg bdata scenemsg =
+    { init : ComponentInit cdata userdata msg data bdata
+    , initUpdate : ComponentUpdate cdata data userdata scenemsg tar msg bdata
+    , update : ComponentUpdate cdata data userdata scenemsg tar msg bdata
+    , updaterec : ComponentUpdateRec cdata data userdata scenemsg tar msg bdata
+    , view : ComponentView cdata userdata data bdata
+    , matcher : ComponentMatcher data bdata tar
+    }
+```
+
+Same as `ConcreteUserComponent` plus one extra field:
+
+- **`initUpdate`**: Runs **once**, on the very first `update` call, instead of `update`. Subsequent calls use `update`.
+
+### `genIUComponent`
+
+```elm
+genIUComponent : ConcreteIUComponent ... -> ComponentStorage ...
+```
+
+Generate a storage from an IU component. Internally wraps the data with a `Bool` flag tracking whether `initUpdate` has run, then delegates to the normal component abstraction.
 
 Users can even make different translators for the same portable component type to implement different usages. And the same type of portable component can be used in different scenes by setting translators for every scene. See more usages about portable components in [Component Group](../advanced/comp#component-group).

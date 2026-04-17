@@ -68,7 +68,7 @@ Generally, the `update` function in a parent object with components can be divid
 3. **Determine the messages that need to be sent to components** and distribute them (collisions, etc.)
     ```elm
     type alias Distributor data cdata userdata tar msg scenemsg cmsgpacker =
-        Env cdata userdata -> UserEvent -> data -> ( data, ( List (Msg tar msg scenemsg userdata), cmsgpacker ), Env cdata userdata )
+        Env cdata userdata -> UserEvent -> data -> ( data, ( List (MMsg tar msg scenemsg userdata), cmsgpacker ), Env cdata userdata )
     ```
     where `cmsgpacker` type is a helper type for users to send different types of messages to different component groups. Generally, it should be a record with a similar structure to `data`:
     ```elm
