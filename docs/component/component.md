@@ -4,6 +4,10 @@ sidebar_position: 1
 
 # Components
 
+:::tip Architecture
+Components are the yellow circles inside a Layer in the [Runtime Architecture diagram](../intro/architecture.md#1-user-code-zone). Each component has `init`/`update`/`updaterec`/`view`/`matcher` and participates in message passing with peers (via `Other`) and its parent layer (via `Parent`).
+:::
+
 Components can be considered as the basic elements in the game. Every layer contains several components and each type of component has its own logic.
 
 Components are versatile. Users can abstract almost every single thing in their game as a component. For instance, a character that can move and attack, the bullet fired by the character, a settings panel, an abstract concept like "ability to cast magic", and a manager to manage one specific type of components. You may even embed components into a component! Properly implementing objects and abstract concepts as components can greatly reduce your workload. 
