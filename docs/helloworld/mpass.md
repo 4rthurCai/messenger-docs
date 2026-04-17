@@ -26,14 +26,14 @@ Here `LayerUpdate` is defined by:
 
 ```elm
 type alias LayerUpdate cdata userdata tar msg scenemsg data =
-    Env cdata userdata -> WorldEvent -> data -> ( data, List (Msg tar msg (SceneOutputMsg scenemsg userdata)), ( Env cdata userdata, Bool ) )
+    Env cdata userdata -> UserEvent -> data -> ( data, List (MMsg tar msg scenemsg userdata), ( Env cdata userdata, Bool ) )
 ```
 
 `LayerUpdateRec` is defined by:
 
 ```elm
 type alias LayerUpdateRec cdata userdata tar msg scenemsg data =
-    Env cdata userdata -> msg -> data -> ( data, List (Msg tar msg (SceneOutputMsg scenemsg userdata)), Env cdata userdata )
+    Env cdata userdata -> msg -> data -> ( data, List (MMsg tar msg scenemsg userdata), Env cdata userdata )
 ```
 
 Users can provide the `tar` and `msg` type in `Scenes/Home/SceneBase.elm`.

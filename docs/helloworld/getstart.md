@@ -4,6 +4,10 @@ sidebar_position: 4
 
 # Getting Started
 
+:::tip Architecture
+`GlobalData` is the red data box feeding every `update` call in the [Runtime Architecture diagram](../intro/architecture.md#3-update-dispatch-center-of-core-code). `InternalData` is the orange `Core Data` box — it's read-only from user code and is updated by the core's `SOMHandler` and direct `WorldEvent` routing. See [Core Data](../intro/architecture.md#6-core-data) for its full shape.
+:::
+
 First, determine the `UserData` and `SceneMsg`, which respectively represent the data that can be accessed or modified at any time and the message to be sent to the scene when switching scenes.
 
 Next, prepare `userConfig` and a list containing all the scenes as inputs. The `userConfig` is a record that includes the basic configurations needed by Messenger core. This is automatically wrapped in `Main.elm`, so only the options in `MainConfig.elm` need to be modified.
@@ -97,6 +101,7 @@ type alias GlobalData userdata =
     , volume : Float
     , userData : userdata
     , currentScene : String
+    , camera : Camera
     }
 ```
 
@@ -114,6 +119,7 @@ Global data won't be reset if users change the scene.
 - `volume` records the volume of the game
 - `currentScene` records the current scene name
 - `mousePos` records the mouse position, in virtual coordinate
+- `camera` records the camera position, zoom level, and rotation angle
 
 :::tip
 Since the `globalStartTime` and `sceneStartTime` are float numbers, please use a range rather than a specific time point when judging the time.

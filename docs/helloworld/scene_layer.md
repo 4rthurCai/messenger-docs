@@ -4,6 +4,10 @@ sidebar_position: 2
 
 # Scenes and Layers
 
+:::tip Architecture
+Scenes and Layers live in the **User Code zone** of the [Runtime Architecture diagram](../intro/architecture.md#1-user-code-zone). Scenes receive `UserEvent` + `GlobalData` from the core's dispatcher, emit `SceneOutputMsg` and `Renderable` back, and participate in cross-layer message passing within the blue-dashed Scene zone.
+:::
+
 ## Scenes
 
 A scene is a period of time in the game. Users could interact with the users and even implement the whole logic in one scene.
@@ -42,7 +46,7 @@ update env msg data =
 
 view : RawSceneView UserData Data
 view env data =
-    REGL.empty
+    P.empty
 ```
 
 To define the model of a raw scene, users only need to specify the data and three main functions (`init`, `update` and `view`).
@@ -81,6 +85,141 @@ settings _ _ _ =
 
 The main configuration here is the `layer` field in the `init` function. We will see how to add a layer to a scene later.
 
+### Scene API Reference
+
+Four helpers live in the scene modules. All return a `SceneStorage` value that you register in `AllScenes.elm`.
+
+#### `genRawScene`
+
+```elm
+genRawScene : MConcreteScene data userdata scenemsg -> SceneStorage userdata scenemsg
+```
+
+Turn a concrete raw scene record (`{ init, update, view }`) into a storable `SceneStorage`. Used in the template's `scene = genRawScene concreteRawScene`.
+
+**When to use:** Any scene where you don't want the layer abstraction — splash screens, menus with simple state, or scenes that directly drive their own rendering.
+
+#### `genLayeredScene`
+
+```elm
+genLayeredScene : LayeredSceneInit cdata userdata tar msg scenemsg
+              -> LayeredSceneEffectFunc cdata userdata tar msg scenemsg
+              -> SceneStorage userdata scenemsg
+```
+
+Turn a layered scene definition into a `SceneStorage`. Takes two functions:
+
+- **`init`** (`LayeredSceneInit`): `Env () userdata -> Maybe scenemsg -> LayeredSceneData ...`. Builds the initial scene data, including the `commonData` and the list of `layers`. The `Maybe scenemsg` is the optional init message passed by `SOMChangeScene`.
+- **`settingsFunc`** (`LayeredSceneEffectFunc`): `Env () userdata -> UserEvent -> LayeredSceneData ... -> List Effect`. Called every update to compute the list of `Effect`s to apply when rendering all layers together. Pass `\_ _ _ -> []` if you don't need any effects.
+
+**Returned scene behavior:**
+
+Each update: distributes the event to every layer (`updateObjects`), collects `SOMMsg`s, and updates `commonData` from any layer that modifies it.
+
+Each render: calls each layer's `view`, groups them into one `Renderable` with the effects from `settingsFunc`.
+
+#### `initCompose` (layered)
+
+```elm
+initCompose : LayeredSceneProtoInit cdata userdata tar msg scenemsg idata
+           -> LayeredSceneLevelInit userdata scenemsg idata
+           -> LayeredSceneInit cdata userdata tar msg scenemsg
+```
+
+Compose a scene prototype's init (shared logic for all levels) with a level-specific init that provides `idata`. Used in the sceneproto-generated level templates.
+
+The level init returns `Maybe idata`, which is then fed into the proto's init to build the full scene data. See [Scene Prototype](../sproto/sproto.md).
+
+#### `initCompose` (raw)
+
+Same idea for raw scenes:
+
+```elm
+initCompose : RawSceneProtoInit data userdata idata
+           -> RawSceneProtoLevelInit userdata scenemsg idata
+           -> RawSceneInit data userdata scenemsg
+```
+
+#### Low-level scene helpers (`Messenger.Scene.Scene`)
+
+These are rarely needed in user code — the `genRawScene`/`genLayeredScene` helpers call them internally — but are useful when building custom scene implementations or advanced global components.
+
+##### `abstract`
+
+```elm
+abstract : ConcreteScene data env event ren scenemsg userdata
+        -> Maybe scenemsg -> env
+        -> AbstractScene env event ren scenemsg userdata
+```
+
+Seal a concrete scene record into an `AbstractScene` by invoking its `init` with the given init message and env. (Scene version of the general-model `abstract`.)
+
+##### `unroll`
+
+```elm
+unroll : AbstractScene env event ren scenemsg userdata
+      -> UnrolledAbstractScene env event ren scenemsg userdata
+```
+
+Open an `AbstractScene` to access its `update` and `view` functions directly. Used by the VSR (Virtual Scene Runner) to drive a scene manually.
+
+##### `updateResultRemap`
+
+```elm
+updateResultRemap
+    : ( ( List (SceneOutputMsg scenemsg userdata), env )
+      -> ( List (SceneOutputMsg scenemsg userdata), env )
+      )
+    -> AbstractScene env event ren scenemsg userdata
+    -> AbstractScene env event ren scenemsg userdata
+```
+
+Wrap an `AbstractScene` so its `update` return value is post-processed — used by the Transition GC to filter out `SOMChangeScene` / `SOMLoadGC` from the old scene during transitions.
+
+#### Scene Loader (`Messenger.Scene.Loader`)
+
+##### `existScene`
+
+```elm
+existScene : String -> AllScenes userdata scenemsg -> Bool
+```
+
+Check whether a scene name is registered in the `AllScenes` dictionary. Useful before emitting a `SOMChangeScene` to avoid silent failures.
+
+**Example:**
+
+```elm
+import Messenger.Scene.Loader exposing (existScene)
+import Scenes.AllScenes exposing (allScenes)
+
+if existScene "BossLevel" allScenes then
+    ...
+```
+
+##### `loadSceneByName`
+
+```elm
+loadSceneByName : String
+              -> AllScenes userdata scenemsg
+              -> Maybe scenemsg
+              -> Model userdata scenemsg
+              -> Model userdata scenemsg
+```
+
+Replace the currently running scene in a `Model` with a freshly-initialized scene of the given name. Internal — used by the core when handling `SOMChangeScene`. You don't call this in user code; instead emit the SOM.
+
+#### Main Program (`Messenger.UI`)
+
+##### `genMain`
+
+```elm
+genMain : Input userdata scenemsg -> Output userdata scenemsg
+```
+
+Where `Output` is a `Program Flags (Audio.Model WorldEvent (Model userdata scenemsg)) (Audio.Msg WorldEvent)`.
+
+Generate the top-level Elm program from a configured `Input` record (containing `userConfig`, `globalComponents`, and `allScenes`). Used as the `main` value in `Main.elm`; the CLI template wires this up for you.
+
 ## Layers
 
 Messenger will generate a template for layer like this:
@@ -103,7 +242,7 @@ updaterec env msg data =
 
 view : LayerView SceneCommonData UserData Data
 view env data =
-    REGL.empty
+    P.empty
 ```
 
 This is very similar to the raw scene except that the `update` function returns an additional boolean value which is a `block` value.
@@ -141,6 +280,49 @@ update env evt data =
     in
     ( data1, msgs2, ( env2, block1 ) )
 ```
+
+### `handleComponentMsgs`
+
+```elm
+handleComponentMsgs : Env cdata userdata
+                   -> List (MMsgBase cmsg scenemsg userdata)
+                   -> data
+                   -> List (MMsg tar msg scenemsg userdata)
+                   -> Handler data cdata userdata tar msg scenemsg cmsg
+                   -> ( data, List (MMsg tar msg scenemsg userdata), Env cdata userdata )
+```
+
+Fold a list of component-bubbled `Parent` messages through a user-defined `Handler`, accumulating layer data changes and any new layer-level messages.
+
+**Parameters:**
+
+- `Env cdata userdata`: the starting environment
+- `List (MMsgBase cmsg scenemsg userdata)`: the messages returned by `updateComponents` (components' `Parent` messages)
+- `data`: the layer data at the start of handling
+- `List (MMsg tar msg scenemsg userdata)`: previously collected layer messages to prepend
+- `Handler`: a user-written function of type `Env -> MMsgBase cmsg scenemsg userdata -> data -> ( data, List (MMsg ...), Env )` that processes one message at a time
+
+**Behavior:**
+
+Calls your `handler` once per component message, threading `data`, the env, and an accumulated message list. `SOMMsg` values typically get re-forwarded to the scene as `Parent (SOMMsg ...)`, while `OtherMsg` values can be intercepted and translated into layer state changes or new layer messages.
+
+**Note:**
+
+For several component message types (e.g. when you have multiple component groups), call `handleComponentMsgs` repeatedly — once per group, with a different handler each time if needed.
+
+### `genLayer`
+
+```elm
+genLayer : ConcreteLayer data cdata userdata tar msg scenemsg
+        -> LayerStorage cdata userdata tar msg scenemsg
+```
+
+Convert a concrete layer (the record you write in the layer's `Model.elm`) into a storable form.
+
+**Returns:**
+
+A function of type `msg -> Env cdata userdata -> AbstractLayer ...`. The template defines `layer = genLayer concreteLayer` so you can call `layer initMsg envcd` in the scene's `init` to add a layer to the scene.
+
 :::tip
 At this stage, components are not necessarily required, so don’t worry if this seems confusing. The interaction between layers and components will be explained in detail in later chapters.
 :::
