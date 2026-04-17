@@ -52,76 +52,121 @@ Here C will be first applied with effect B, then applied with effect A.
 
 ## Built-in Effects
 
-`Elm-REGL` provides several builtin effects.
+`Elm-REGL` provides several builtin effects in `REGL.Effects`, conventionally imported as `E`:
+
+```elm
+import REGL.Effects as E
+```
 
 ### `blur`
-
-Simple blur effects.
 
 ```elm
 blur : Float -> List Effect
 blur radius =
+    ...
 ```
 
-### `alphamult`
+Simple box-blur effect.
 
-Multiply the alpha of the renderable with `a`.
+**Parameters:**
+
+- `Float` — `radius`: blur radius in pixels (virtual units). Larger = more blur; `0` = no effect.
+
+**Returns:** A list of effects (the blur may expand into multiple passes internally), pass it directly to `REGL.group`.
+
+### `alphamult`
 
 ```elm
 alphamult : Float -> Effect
 alphamult a =
+    ...
 ```
 
+Multiply the alpha of every pixel in the group by `a`.
+
+**Parameters:**
+
+- `Float` — `a`: alpha multiplier. `0` = invisible; `1` = unchanged; values between give partial transparency; values `> 1` are clamped by the framebuffer.
+
 :::warning
-Using this effect to set the alpha of a single renderable may be slow. Use rendering commands with `alpha` to set alpha for texture rendering.
+Using this effect to fade a single renderable is relatively slow because it forces a full render-to-texture pass. For solo texture rendering, prefer setting `alpha` directly on the render command (e.g., `rectTexture ... |> withAlpha 0.5` if such a helper exists, or use premultiplied colors).
 :::
 
 ### `colormult`
 
-Multiply the color of the renderable with `rgba`.
-
 ```elm
-alphamult : Float -> Float -> Float -> Float -> Effect
-alphamult r g b a =
+colormult : Float -> Float -> Float -> Float -> Effect
+colormult r g b a =
+    ...
 ```
 
-### `fxaa`
+Multiply each color channel of every pixel by a separate factor.
 
-Applies Fast approximate anti-aliasing (FXAA) to the renderable.
+**Parameters:**
+
+- `r`, `g`, `b`, `a`: per-channel multipliers. Use `1.0` to pass through unchanged. Passing `< 1` darkens; `> 1` brightens (clamped to display range).
+
+**Use cases:** tinting (e.g., red-wash for a damage effect), desaturation (multiply rgb by `0.5`), grayscale approximation (set all three rgb to the same value).
+
+### `fxaa`
 
 ```elm
 fxaa : Effect
 fxaa =
+    ...
 ```
 
-### `gblur`
+Fast approximate anti-aliasing. Smooths out the jagged edges of shapes and text at low cost.
 
-Applies Gaussian Blur.
+**Notes:** Best applied near the outermost group so it can see the fully composed scene. Takes no parameters.
+
+### `gblur`
 
 ```elm
 gblur : Float -> List Effect
 gblur sigma =
+    ...
 ```
 
-### `crt`
+Higher-quality two-pass Gaussian blur.
 
-Applies the CRT effect. Must be applied outermost. `count` is the number of scan lines.
+**Parameters:**
+
+- `Float` — `sigma`: standard deviation of the Gaussian kernel. Roughly corresponds to "blur strength" in pixels. Typical values: `1`–`10`.
+
+**Notes:** Much smoother than `blur` but slower — uses two render passes.
+
+### `crt`
 
 ```elm
 crt : Float -> Effect
 crt count =
+    ...
 ```
+
+CRT-style scan-line effect with slight barrel distortion.
+
+**Parameters:**
+
+- `Float` — `count`: number of scan lines across the screen.
+
+**Notes:** Must be applied as the outermost effect for correct results, because it samples the full framebuffer.
 
 ### `pixilation`
 
-Applies the pixilation effect. `ps` is the number of pixels that will be considered as a same pixel on the screen.
-
 ```elm
-{-| Apply pixilation effect to a renderable.
--}
 pixilation : Float -> Effect
 pixilation ps =
+    ...
 ```
+
+Pixelate the group, snapping colors to `ps × ps` blocks.
+
+**Parameters:**
+
+- `Float` — `ps`: pixel size. `1` = no effect; `4` = every 4×4 real-pixel block is averaged into one "chunky pixel".
+
+**Use case:** Retro stylization, "demake" overlays, mosaic censor.
 
 :::tip
 You could also write your custom effects using shaders. See [Custom Programs](./custom_programs.md).

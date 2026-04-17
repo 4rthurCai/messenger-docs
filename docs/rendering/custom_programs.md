@@ -77,10 +77,13 @@ type alias REGLProgram =
     }
 ```
 
-- `frag`: the fragment shader
-- `vert`: the vertex shader
-- `attributes`: the attributes used in shader
-- `uniforms`: the uniforms used in shader
+- `frag`: the fragment shader (GLSL source string).
+- `vert`: the vertex shader (GLSL source string).
+- `attributes`: vertex attributes bound into the shader (per-vertex data such as positions and UVs). `Nothing` means you are not using vertex attributes (rare — usually at least `position` is needed).
+- `uniforms`: shader uniforms (per-draw constants such as color and transform). `Nothing` means no user uniforms; the engine still provides the standard `view` / `camera` uniforms.
+- `elements`: optional index buffer (for indexed draws). Pass a `ProgValue` encoding an index list; `Nothing` issues a non-indexed draw using `count` vertices.
+- `primitive`: the OpenGL primitive type (`"triangles"`, `"triangle strip"`, `"lines"`, `"line strip"`, `"line loop"`, `"points"`). `Nothing` defaults to `"triangles"`.
+- `count`: how many vertices to draw per call. Usually a `StaticValue` for a fixed mesh, or a `DynamicValue` when the vertex count varies per call.
 
 The program may have dynamic parameters (*e.g.*, positions). The parameters could be accessed using `ProgValue`.
 
@@ -94,6 +97,10 @@ type ProgValue
 ```
 
 `DynamicValue` is used for normal parameter passing, `DynamicTextureValue` is used to pass texture.
+
+- **`StaticValue value`**: a JSON value that never changes per-call (e.g., a fixed attribute array, a constant uniform). Baked into the program when it's registered.
+- **`DynamicValue key`**: a value filled in at call time. `key` is the field name in the `ProgramCall` list that provides this value. The engine looks up `regl.prop(key)` at draw time.
+- **`DynamicTextureValue key`**: same as `DynamicValue`, but the value is interpreted as a texture name to sample from. The engine resolves the name to the actual texture bound to the shader.
 
 ### Shaders
 

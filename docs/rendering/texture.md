@@ -127,11 +127,97 @@ renderSprite gd position size name =
     ...
 ```
 
-Users could only specify either height or width to let the function computes the other according to the image size by filling a zero.
-For example, if users want to draw an image with width 100 pixel and keep the texture ratio, then they can write:
+**Parameters:**
+
+- `InternalData`: pass `env.globalData.internalData`. The function needs this to look up the sprite's texture dimensions.
+- `( Float, Float )` — `position`: top-left corner of where to draw the sprite, in virtual coordinates.
+- `( Float, Float )` — `size`: `(width, height)` in virtual units. Special values for auto-sizing:
+  - `(w, 0)` — specify width, height is computed to preserve aspect ratio
+  - `(0, h)` — specify height, width is computed to preserve aspect ratio
+  - `(0, 0)` — use the raw pixel dimensions of the texture
+  - `(w, h)` with both non-zero — stretch/squash to exactly that size
+- `String` — `name`: the texture name registered in `allTexture`.
+
+**Returns:** A `Renderable`. If the named texture is not loaded, returns `P.empty` (no-op) rather than crashing.
+
+**Example:**
 
 ```elm
-renderSprite gd position (100, 0) name
+-- Draw sprite with native pixel size
+renderSprite env.globalData.internalData ( 100, 100 ) ( 0, 0 ) "hero"
+
+-- Scale to 200px wide, preserve aspect ratio
+renderSprite env.globalData.internalData ( 100, 100 ) ( 200, 0 ) "hero"
 ```
 
-Moreover, users could directly use the texture size by using `(0,0)` as the size.
+### `textureDim`
+
+```elm
+textureDim : InternalData -> String -> ( Int, Int )
+```
+
+Return the native pixel dimensions `(width, height)` of a loaded texture. Returns `(0, 0)` if the texture is missing or not yet loaded.
+
+**Example:**
+
+```elm
+let
+    ( w, h ) = textureDim env.globalData.internalData "hero"
+    -- w, h are in pixels (the original image dimensions)
+in
+...
+```
+
+## Resource API Reference
+
+These helpers in `Messenger.Resources.Base` deal with resource registration and low-level sprite lookup.
+
+### `ResourceDef`
+
+```elm
+type ResourceDef
+    = TextureRes String (Maybe REGL.TextureOptions)
+    | AudioRes String
+    | FontRes String String
+    | ProgramRes REGLProgram
+```
+
+The four kinds of resources:
+
+- **`TextureRes path options`** — image texture. `path` is relative to the `public/` dir (e.g., `"assets/hero.png"`). `options` configures mag/min filters and cropping; pass `Nothing` for defaults.
+- **`AudioRes path`** — audio file (`.mp3`, `.ogg`, `.wav`, etc.).
+- **`FontRes pngPath jsonPath`** — MSDF font with its texture atlas (png) and metrics file (json). Both paths are required.
+- **`ProgramRes program`** — custom REGL shader program. See [Custom Programs](./custom_programs.md).
+
+### `ResourceDefs`
+
+```elm
+type alias ResourceDefs =
+    List ( String, ResourceDef )
+```
+
+A list of `(name, def)` pairs. This is the type of `allTexture`, `allAudio`, `allFont`, and `allSpriteSheets` in `src/Lib/Resources.elm`. The name is what you reference in render commands.
+
+### `resourceNum`
+
+```elm
+resourceNum : ResourceDefs -> Int
+```
+
+Return the number of entries in a `ResourceDefs` list. Equivalent to `List.length` — useful only in contexts where the function type is important.
+
+### `saveSprite`
+
+```elm
+saveSprite : Dict String Texture -> String -> Texture -> Dict String Texture
+```
+
+Insert a loaded `Texture` under a name. Used internally by the core when resources finish loading. Rarely called by user code.
+
+### `igetSprite`
+
+```elm
+igetSprite : String -> Dict String Texture -> Maybe Texture
+```
+
+Look up a sprite by name. Returns `Nothing` if the texture isn't loaded. Used internally by `renderSprite` and `textureDim`.

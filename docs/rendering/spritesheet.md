@@ -5,7 +5,7 @@ sidebar_position: 11
 # Sprite Sheet
 
 :::tip
-The example is [here](https://github.com/linsyking/messenger-core/blob/main/test/src/Scenes/SpriteSheet/Model.elm).
+The example is [here](https://github.com/elm-messenger/messenger-core/blob/main/test/src/Scenes/SpriteSheet/Model.elm).
 :::
 
 You could use `TextureRes` in a flexible way to construct spritesheet. Spritesheet is commonly used in pixel art games, RPG, etc.

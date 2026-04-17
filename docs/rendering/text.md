@@ -32,7 +32,23 @@ textbox ( x, y ) size text font color =
     ...
 ```
 
-The parameter's meaning is what the name suggests. The font name is what you defined by `allFont` in `src/Lib/Resources.elm`.
+**Parameters:**
+
+- `( x, y )`: top-left anchor of the text in virtual coordinates. The first line of text starts roughly at this position (baseline alignment depends on the font's metrics).
+- `size`: font size in virtual units (close to "height of a capital letter in px, at virtual resolution").
+- `text`: the string to render. Can contain any characters registered in the font's charset.
+- `font`: the font name registered in `allFont` in `src/Lib/Resources.elm`. With the default REGL JS build, `"consolas"` is always available; the minimal build has no builtin font.
+- `color`: text color (remember premultiplied alpha).
+
+**Example:**
+
+```elm
+P.textbox ( 100, 100 ) 40 "Hello" "consolas" Color.black
+```
+
+:::note
+`textbox` does **not** handle newlines, word wrap, or styling. Use `textboxPro` for those.
+:::
 
 ## Textbox Pro
 
@@ -101,17 +117,48 @@ textboxPro ( x, y ) opt =
     ...
 ```
 
-Here `thickness` and `italic` are floats so users could specify how much they want to apply that style. The effect is done through shaders and linear transformation so it is not as accurate as the font's own variants.
+**Parameters:**
 
-Multi-line rendering can be enabled by using `Just <width>` in the `width` field. `Nothing` means infinity length.
+- `( x, y )`: top-left anchor. If `width` is `Just w` and `align` is `Just "center"`, the bounding box is `w` wide starting at `x`.
+- `TextBoxOption`: the record above. Build one by starting from `defaultTextBoxOption` and overriding fields:
 
-There is also a centered `textbox` command:
+```elm
+P.textboxPro ( 100, 100 )
+    { defaultTextBoxOption
+        | fonts = [ "Arial", "consolas" ]
+        , text = "Hello\nWorld"
+        , size = 48
+        , color = Color.red
+        , italic = Just 0.3
+        , thickness = Just 1.5
+        , width = Just 600
+        , align = Just "center"
+    }
+```
+
+**Field details:**
+
+- `fonts`: try each font in order, falling back to the next if a glyph is missing. See [Multiple Font in One Texture (MFOT)](#multiple-font-in-one-texture-mfot-and-fallback-font) below.
+- `thickness` / `italic`: simulated styles via shader transform — less accurate than using a dedicated bold/italic font variant.
+- `width` + `wordBreak`: `Just w` with `wordBreak = True` wraps at word boundaries; `wordBreak = False` overflows. `Nothing` = no wrap.
+- `lineHeight`: multiplier of `size`. Default behavior (when `Nothing`) uses the font's native line height.
+- `align` / `valign`: strings because they're passed through to the JS renderer.
+
+## Textbox Centered
 
 ```elm
 {-| Render a textbox, centered.
 -}
 textboxCentered : ( Float, Float ) -> Float -> String -> String -> Color -> Renderable
 textboxCentered ( x, y ) size text font color =
+```
+
+Same parameters as `textbox`, but `(x, y)` is the center of the text bounding box instead of the top-left. Handy for centered headings and button labels.
+
+**Example:**
+
+```elm
+P.textboxCentered ( 960, 540 ) 80 "GAME OVER" "consolas" Color.red
 ```
 
 ## Custom Font
@@ -187,7 +234,19 @@ textboxMF : ( Float, Float ) -> Float -> String -> List String -> Color -> Rende
 textboxMF ( x, y ) size text fonts color =
 ```
 
-The `fonts` option is the list of font that you want to use when rendering the text, whose priority descends. For example, if the `fonts` is `[ "a", "b" ]`, and my text is "x y". "x" is only available in font a while "y" is only available in font "b" and " " is available in both fonts. The renderer will use font a to draw "x" and " ", and use font b to draw "y".
+**Parameters:**
+
+- `( x, y )`: top-left anchor.
+- `size`: font size in virtual units.
+- `text`: the string.
+- `fonts`: list of font names in priority order. For each character, the renderer tries each font in sequence until it finds one whose charset contains the character.
+- `color`: text color.
+
+**Example:** If `fonts = ["a", "b"]` and the text is `"x y"`, where character "x" is in font a only and "y" is in font b only:
+
+- "x" is drawn with font a
+- " " (space) is drawn with font a (available in both, first one wins)
+- "y" is drawn with font b
 
 To use multiple fonts, users must specify two fonts in `allFont`. The fonts in all multi-font commands must have the same texture (otherwise they will not be able to drawn using the same texture). So the following configuration is valid:
 
