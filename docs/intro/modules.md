@@ -23,7 +23,7 @@ If you are using a messenger version that is not listed here, you may update you
 **Install latest Messenger CLI**
 
 ```bash
-pipx install -i https://pypi.python.org/simple elm-messenger>=0.6.0
+pipx install -i https://pypi.python.org/simple "elm-messenger>=0.6.0"
 ```
 
 **Remove `.messenger` in your messenger project**
@@ -43,65 +43,3 @@ Edit your `elm.json`, change the following packages to the latest version:
 ```
 
 Then run `make`!
-
-## Extra Library Utilities
-
-The `messenger-extra` package ships a handful of standalone utility modules beyond the experimental GC/Portable/VSR features.
-
-### RNG (`Messenger.Misc.RNG`)
-
-Lightweight wrappers around `elm/random` that skip `Random.Seed` plumbing. Both functions derive a seed from an `Int` (typically the current tick / frame count) and immediately step the generator.
-
-#### `genRandomInt`
-
-```elm
-genRandomInt : Int -> ( Int, Int ) -> Int
-```
-
-Generate a single random `Int` in the inclusive range `[a, b]`.
-
-**Parameters:**
-
-- `Int`: The seed. Pass `env.globalData.currentTimeStamp |> floor` or `env.globalData.globalStartFrame` for per-frame variation.
-- `(Int, Int)`: The lower and upper bounds (inclusive).
-
-**Example:**
-
-```elm
-import Messenger.Misc.RNG exposing (genRandomInt)
-
-let
-    seed = floor env.globalData.currentTimeStamp
-    damage = genRandomInt seed ( 5, 10 )  -- random int 5..10
-in
-...
-```
-
-#### `genRandomListInt`
-
-```elm
-genRandomListInt : Int -> Int -> ( Int, Int ) -> List Int
-```
-
-Generate a list of `n` random `Int`s in `[a, b]`.
-
-**Parameters:**
-
-- `Int` (seed): the same kind of seed as above.
-- `Int` (length): how many numbers to generate.
-- `(Int, Int)`: bounds.
-
-**Example:**
-
-```elm
-genRandomListInt (floor env.globalData.currentTimeStamp) 10 ( 0, 100 )
--- -> [ 42, 7, 91, 33, 15, 68, 4, 50, 80, 23 ] (deterministic per seed)
-```
-
-:::warning
-Both functions seed and step in one call, so calling them with the same seed twice gives the **same** result. For multiple unrelated random values in the same frame, vary the seed (e.g., `seed`, `seed + 1`, `seed + 2`) or use `elm/random` directly for proper seed threading.
-:::
-
-### Key codes (`Messenger.Misc.KeyCode`)
-
-Named constants for common keyboard `keyCode` values and mouse buttons — see [Keyboard Event](../event/keyboard.md) for the full table.
